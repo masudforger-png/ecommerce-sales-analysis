@@ -1,0 +1,398 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>E-Commerce Sales Analytics Dashboard</title>
+
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;
+ background:#f3f6fb;
+ color:#17243b;
+ font-family:Arial,sans-serif
+}
+header{
+ background:#14233f;
+ color:white;
+ padding:28px 5%
+}
+header h1{margin:0;font-size:26px}
+header p{color:#b9c8dc}
+main{max-width:1200px;margin:auto;padding:24px}
+.upload,.card,.panel{
+ background:white;
+ padding:20px;
+ border-radius:13px;
+ box-shadow:0 3px 15px #17243b0c
+}
+.upload{margin-bottom:22px}
+input{margin-top:12px;max-width:100%}
+.status{font-size:13px;margin-top:12px;color:#60718b}
+.grid{
+ display:grid;
+ grid-template-columns:repeat(4,1fr);
+ gap:16px
+}
+.card small{color:#71809a;font-size:12px}
+.card h2{font-size:24px;margin:12px 0;color:#14233f}
+.charts{
+ display:grid;
+ grid-template-columns:1fr 1fr;
+ gap:18px;
+ margin-top:20px
+}
+.panel h3{margin-top:0;font-size:17px}
+canvas{width:100%;height:240px}
+.bar-row{margin:17px 0}
+.bar-label{
+ display:flex;
+ justify-content:space-between;
+ font-size:13px;
+ margin-bottom:7px
+}
+.track{
+ height:11px;
+ background:#edf1f7;
+ border-radius:10px;
+ overflow:hidden
+}
+.fill{
+ height:100%;
+ background:#3679e8;
+ border-radius:10px
+}
+.insights li{
+ margin:13px 0;
+ line-height:1.5
+}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{
+ padding:12px 8px;
+ text-align:left;
+ border-bottom:1px solid #edf1f7
+}
+th{color:#71809a}
+footer{
+ text-align:center;
+ color:#8996aa;
+ padding:25px;
+ font-size:12px
+}
+@media(max-width:700px){
+ .grid{grid-template-columns:repeat(2,1fr)}
+ .charts{grid-template-columns:1fr}
+ main{padding:14px}
+ .card{padding:14px}
+ .card h2{font-size:19px}
+}
+</style>
+</head>
+
+<body>
+
+<header>
+<h1>Sales Analytics Dashboard</h1>
+<p>E-Commerce Business Performance | 2025</p>
+</header>
+
+<main>
+
+<div class="upload">
+<strong>Upload Your Sales Dataset (CSV)</strong><br>
+<input type="file" id="file" accept=".csv">
+<div class="status" id="status">
+Please upload ecommerce_sales_dataset.csv
+</div>
+</div>
+
+<div class="grid">
+<div class="card">
+<small>TOTAL SALES</small>
+<h2 id="sales">$0.00</h2>
+</div>
+<div class="card">
+<small>TOTAL PROFIT</small>
+<h2 id="profit">$0.00</h2>
+</div>
+<div class="card">
+<small>TOTAL ORDERS</small>
+<h2 id="orders">0</h2>
+</div>
+<div class="card">
+<small>AVERAGE ORDER VALUE</small>
+<h2 id="aov">$0.00</h2>
+</div>
+</div>
+
+<div class="charts">
+
+<div class="panel">
+<h3>Monthly Sales Trend</h3>
+<canvas id="monthly"></canvas>
+</div>
+
+<div class="panel">
+<h3>Category-wise Sales</h3>
+<div id="categories">Upload CSV to view.</div>
+</div>
+
+<div class="panel">
+<h3>Region-wise Sales</h3>
+<div id="regions">Upload CSV to view.</div>
+</div>
+
+<div class="panel">
+<h3>Business Insights & Recommendations</h3>
+<ul id="insights" class="insights">
+<li>Upload dataset to generate insights.</li>
+</ul>
+</div>
+
+</div>
+
+<div class="panel" style="margin-top:20px">
+<h3>Sales Data Preview</h3>
+<div style="overflow-x:auto">
+<table>
+<thead>
+<tr>
+<th>Order ID</th>
+<th>Date</th>
+<th>Product</th>
+<th>Category</th>
+<th>Sales</th>
+<th>Profit</th>
+</tr>
+</thead>
+<tbody id="preview">
+<tr><td colspan="6">No data uploaded.</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+
+</main>
+
+<footer>
+E-Commerce Sales Analysis | Data Analyst Portfolio Project
+</footer>
+
+<script>
+
+const money=n=>"$"+n.toLocaleString("en-US",{
+ minimumFractionDigits:2,
+ maximumFractionDigits:2
+});
+
+function parseCSV(text){
+ const rows=[];
+ let row=[],cell="",quote=false;
+
+ for(let i=0;i<text.length;i++){
+  const c=text[i],next=text[i+1];
+
+  if(c=='"'&&quote&&next=='"'){
+   cell+='"';i++;
+  }
+  else if(c=='"')quote=!quote;
+  else if(c==","&&!quote){
+   row.push(cell);cell="";
+  }
+  else if((c=="\n"||c=="\r")&&!quote){
+   if(c=="\r"&&next=="\n")i++;
+   row.push(cell);
+   if(row.some(x=>x.trim()!==""))rows.push(row);
+   row=[];cell="";
+  }
+  else cell+=c;
+ }
+
+ if(cell||row.length){
+  row.push(cell);rows.push(row);
+ }
+
+ return rows;
+}
+
+function drawChart(id,labels,values){
+ const canvas=document.getElementById(id);
+ const ctx=canvas.getContext("2d");
+ const w=canvas.width=canvas.clientWidth*2;
+ const h=480;
+
+ ctx.clearRect(0,0,w,h);
+
+ const max=Math.max(...values,1);
+ const left=48,right=15,top=20,bottom=60;
+ const chartH=h-top-bottom;
+ const chartW=w-left-right;
+
+ ctx.font="20px Arial";
+ ctx.fillStyle="#71809a";
+
+ for(let i=0;i<=4;i++){
+  let y=top+chartH*i/4;
+  ctx.strokeStyle="#e8edf5";
+  ctx.beginPath();
+  ctx.moveTo(left,y);
+  ctx.lineTo(w-right,y);
+  ctx.stroke();
+  ctx.fillText(Math.round(max*(4-i)/4),4,y+7);
+ }
+
+ const gap=chartW/values.length;
+
+ values.forEach((v,i)=>{
+  const bh=v/max*(chartH-8);
+  const x=left+i*gap+gap*.2;
+
+  ctx.fillStyle="#3679e8";
+  ctx.fillRect(x,top+chartH-bh,gap*.6,bh);
+
+  ctx.save();
+  ctx.translate(x+gap*.3,h-12);
+  ctx.rotate(-.35);
+  ctx.textAlign="right";
+  ctx.fillStyle="#60718b";
+  ctx.font="18px Arial";
+  ctx.fillText(labels[i],0,0);
+  ctx.restore();
+ });
+}
+
+function bars(id,data){
+ const el=document.getElementById(id);
+
+ const entries=Object.entries(data)
+  .sort((a,b)=>b[1]-a[1]);
+
+ const max=Math.max(...entries.map(x=>x[1]),1);
+
+ el.innerHTML=entries.map(([name,value])=>`
+  <div class="bar-row">
+   <div class="bar-label">
+    <span>${name}</span>
+    <strong>${money(value)}</strong>
+   </div>
+   <div class="track">
+    <div class="fill" style="width:${value/max*100}%"></div>
+   </div>
+  </div>
+ `).join("");
+}
+
+document.getElementById("file").addEventListener("change",async e=>{
+
+ const file=e.target.files[0];
+ if(!file)return;
+
+ try{
+
+  const text=await file.text();
+  const rows=parseCSV(text);
+
+  const headers=rows[0].map(x=>x.trim().toLowerCase());
+
+  const index=name=>headers.indexOf(name);
+
+  const required=[
+   "order_id","order_date","product",
+   "category","region","sales","profit"
+  ];
+
+  if(required.some(x=>index(x)<0)){
+   throw Error("Required columns are missing.");
+  }
+
+  const data=rows.slice(1).map(r=>({
+   id:r[index("order_id")],
+   date:r[index("order_date")],
+   product:r[index("product")],
+   category:r[index("category")],
+   region:r[index("region")],
+   sales:Number(r[index("sales")]),
+   profit:Number(r[index("profit")])
+  })).filter(r=>
+   r.id&&Number.isFinite(r.sales)&&Number.isFinite(r.profit)
+  );
+
+  if(!data.length)throw Error("No valid data found.");
+
+  const sales=data.reduce((s,r)=>s+r.sales,0);
+  const profit=data.reduce((s,r)=>s+r.profit,0);
+  const orders=new Set(data.map(r=>r.id)).size;
+
+  document.getElementById("sales").textContent=money(sales);
+  document.getElementById("profit").textContent=money(profit);
+  document.getElementById("orders").textContent=orders.toLocaleString();
+  document.getElementById("aov").textContent=money(sales/orders);
+
+  const cats={},regions={},months={};
+
+  data.forEach(r=>{
+   cats[r.category]=(cats[r.category]||0)+r.sales;
+   regions[r.region]=(regions[r.region]||0)+r.sales;
+
+   const d=new Date(r.date);
+
+   if(!isNaN(d)){
+    const key=d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0");
+    months[key]=(months[key]||0)+r.sales;
+   }
+  });
+
+  bars("categories",cats);
+  bars("regions",regions);
+
+  const sorted=Object.entries(months).sort((a,b)=>a[0].localeCompare(b[0]));
+
+  if(sorted.length){
+   drawChart(
+    "monthly",
+    sorted.map(x=>x[0]),
+    sorted.map(x=>x[1])
+   );
+  }
+
+  const topCategory=Object.entries(cats).sort((a,b)=>b[1]-a[1])[0];
+  const topRegion=Object.entries(regions).sort((a,b)=>b[1]-a[1])[0];
+
+  document.getElementById("insights").innerHTML=`
+   <li>Total Revenue: <strong>${money(sales)}</strong></li>
+   <li>Total Profit: <strong>${money(profit)}</strong></li>
+   <li>Total Orders: <strong>${orders}</strong></li>
+   <li>Average Order Value: <strong>${money(sales/orders)}</strong></li>
+   <li>Top Sales Category: <strong>${topCategory[0]}</strong></li>
+   <li>Top Performing Region: <strong>${topRegion[0]}</strong></li>
+  `;
+
+  document.getElementById("preview").innerHTML=
+   data.slice(0,10).map(r=>`
+    <tr>
+     <td>${r.id}</td>
+     <td>${r.date}</td>
+     <td>${r.product}</td>
+     <td>${r.category}</td>
+     <td>${money(r.sales)}</td>
+     <td>${money(r.profit)}</td>
+    </tr>
+   `).join("");
+
+  document.getElementById("status").textContent=
+   `Successfully loaded ${data.length} records.`;
+
+ }catch(err){
+
+  document.getElementById("status").textContent=
+   "Error: "+err.message;
+
+ }
+
+});
+
+</script>
+</body>
+</html>
