@@ -1,60 +1,56 @@
-
+"""
+HR Employee Attrition Analysis
+Run: python analysis.py
+Required: pandas, matplotlib
+"""
+from pathlib import Path
 import pandas as pd
 import matplotlib.pyplot as plt
 
-# Load Dataset
-df = pd.read_csv("ecommerce_sales_dataset.csv")
+DATA_FILE = Path(__file__).with_name("hr_employee_attrition_dataset.csv")
+df = pd.read_csv(DATA_FILE)
 
-# Basic Data Analysis
-print("DATASET OVERVIEW")
-print(df.head())
+required = {
+    "employee_id", "department", "monthly_income_usd",
+    "overtime", "job_satisfaction", "attrition"
+}
+missing = required - set(df.columns)
+if missing:
+    raise ValueError(f"Missing required columns: {sorted(missing)}")
 
-print("\nDATASET INFORMATION")
-print(df.info())
+df["attrition_flag"] = df["attrition"].astype(str).str.lower().eq("yes")
 
-# Key Performance Indicators
-total_sales = df["sales"].sum()
-total_profit = df["profit"].sum()
-total_orders = df["order_id"].nunique()
-avg_order_value = total_sales / total_orders
+total = len(df)
+left = int(df["attrition_flag"].sum())
+rate = (left / total * 100) if total else 0
+avg_income = df["monthly_income_usd"].mean()
 
-print("\nBUSINESS KPI")
-print("Total Sales:", round(total_sales, 2))
-print("Total Profit:", round(total_profit, 2))
-print("Total Orders:", total_orders)
-print("Average Order Value:", round(avg_order_value, 2))
+print("HR EMPLOYEE ATTRITION SUMMARY")
+print("-----------------------------")
+print(f"Total employees: {total}")
+print(f"Employees left: {left}")
+print(f"Attrition rate: {rate:.2f}%")
+print(f"Average monthly income: ${avg_income:,.2f}")
+print("\nDepartment summary:")
+summary = df.groupby("department").agg(
+    employees=("employee_id", "count"),
+    employees_left=("attrition_flag", "sum"),
+    avg_monthly_income=("monthly_income_usd", "mean"),
+    avg_job_satisfaction=("job_satisfaction", "mean")
+)
+summary["attrition_rate_pct"] = (
+    summary["employees_left"] / summary["employees"] * 100
+)
+print(summary.round(2).to_string())
 
-# Category Analysis
-category_sales = df.groupby("category")["sales"].sum().sort_values(ascending=False)
+# Save summary table
+summary.to_csv(Path(__file__).with_name("department_summary.csv"))
 
-print("\nCATEGORY SALES")
-print(category_sales)
-
-# Region Analysis
-region_sales = df.groupby("region")["sales"].sum().sort_values(ascending=False)
-
-print("\nREGION SALES")
-print(region_sales)
-
-# Monthly Sales Analysis
-df["order_date"] = pd.to_datetime(df["order_date"], dayfirst=True)
-monthly_sales = df.groupby(df["order_date"].dt.to_period("M"))["sales"].sum()
-
-# Monthly Sales Chart
-plt.figure(figsize=(12,5))
-monthly_sales.plot(kind="line", marker="o")
-plt.title("Monthly E-Commerce Sales Trend")
-plt.xlabel("Month")
-plt.ylabel("Sales")
-plt.grid(True)
+# Save a department attrition chart
+chart = df.groupby("department")["attrition_flag"].mean().mul(100).sort_values(ascending=False)
+ax = chart.plot(kind="bar", figsize=(9, 5), title="Attrition Rate by Department")
+ax.set_ylabel("Attrition rate (%)")
+ax.set_xlabel("Department")
 plt.tight_layout()
-plt.show()
-
-# Category Chart
-plt.figure(figsize=(9,5))
-category_sales.plot(kind="bar")
-plt.title("Category-wise Sales")
-plt.xlabel("Category")
-plt.ylabel("Sales")
-plt.tight_layout()
-plt.show()
+plt.savefig(Path(__file__).with_name("department_attrition.png"), dpi=150)
+print("\nSaved department_summary.csv and department_attrition.png")
